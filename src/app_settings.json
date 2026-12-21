@@ -1,0 +1,8 @@
+{
+  "font_size": 16,
+  "llm_provider": "google",
+  "llm_model": "gemini-4-helium",
+  "speech_auto": true,
+  "speech_silence_seconds": 1.5,
+  "speak_collaboration": false
+}
