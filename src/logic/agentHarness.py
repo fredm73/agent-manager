@@ -28,8 +28,13 @@ class AgentHarness:
         exc_name = type(exception).__name__
         
         # 1. Catch network layer drops & timeouts
-        if exc_name in ["APIConnectionError", "APITimeoutError", "HTTPStatusError"]:
+        if exc_name in ["APIConnectionError", "APITimeoutError"]:
             return True
+        if exc_name == "HTTPStatusError":
+            response = getattr(exception, "response", None)
+            status_code = getattr(response, "status_code", None)
+            if isinstance(status_code, int):
+                return status_code in (408, 429) or status_code >= 500
             
         # 2. Catch Anthropic & OpenAI server overloads / rate limits
         if exc_name in ["InternalServerError", "RateLimitError"]:

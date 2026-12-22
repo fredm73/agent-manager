@@ -23,6 +23,7 @@ Speech output uses Edge-TTS neural voices and requires an internet connection.
 
 import asyncio
 import os
+import threading
 import time
 import typing
 from collections import deque
@@ -68,7 +69,9 @@ class SpeechController:
     _task: asyncio.Task | None = None
     _model: typing.Any = None  # whisper model, lazily loaded off-thread
     _audio_lock: asyncio.Lock | None = None
+    _mic_lock: threading.Lock = threading.Lock()
     _stop_requested: bool = False
+    _stop_voice_test: bool = False
     _is_speaking: bool = False
 
     def __init__(self) -> None:
@@ -80,6 +83,7 @@ class SpeechController:
         )
         self._last_speech_at: float | None = None
         self._auto_mode: bool | None = None
+        self._cancelled: bool = False
 
     # ------------------------------------------------------------------
     # wiring
@@ -93,24 +97,36 @@ class SpeechController:
         defaults to False, so the mic stays off until the user checks the
         box on the Parms page.
         """
-        voices: list[Voice] = await edge_tts.list_voices()
-        english_voices = [
-            voice
-            for voice in voices
-            if voice.get("Locale", "").casefold().startswith("en-")
-        ]
-        cls.female_voices = sorted(
-            voice["ShortName"]
-            for voice in english_voices
-            if voice.get("Gender") == "Female"
-        )
-        cls.male_voices = sorted(
-            voice["ShortName"]
-            for voice in english_voices
-            if voice.get("Gender") == "Male"
-        )
-        if not cls.female_voices and not cls.male_voices:
-            raise RuntimeError("Edge-TTS returned no English voices.")
+        cls.female_voices = []
+        cls.male_voices = []
+        try:
+            voices: list[Voice] = await asyncio.wait_for(
+                edge_tts.list_voices(),
+                timeout=15.0,
+            )
+            english_voices = [
+                voice
+                for voice in voices
+                if voice.get("Locale", "").casefold().startswith("en-")
+            ]
+            cls.female_voices = sorted(
+                voice["ShortName"]
+                for voice in english_voices
+                if voice.get("Gender") == "Female"
+            )
+            cls.male_voices = sorted(
+                voice["ShortName"]
+                for voice in english_voices
+                if voice.get("Gender") == "Male"
+            )
+            if not cls.female_voices and not cls.male_voices:
+                View.show_status(
+                    "Speech output unavailable: Edge-TTS returned no English voices."
+                )
+        except Exception as exc:
+            View.show_status(
+                f"Speech output unavailable (could not load voices): {exc}"
+            )
 
         setattr(
             View,
@@ -155,6 +171,8 @@ class SpeechController:
     @classmethod
     def stop_listening(cls) -> None:
         """Cancel the background listening task, if running."""
+        if cls._instance is not None:
+            cls._instance._cancelled = True
         if cls._task is not None and not cls._task.done():
             cls._task.cancel()
         cls._task = None
@@ -181,24 +199,38 @@ class SpeechController:
     @classmethod
     async def test_voices(cls) -> None:
         """Speak a sample with every available US English neural voice."""
-        voices = await edge_tts.list_voices()
+        cls._stop_voice_test = False
+        try:
+            voices = await asyncio.wait_for(edge_tts.list_voices(), timeout=15.0)
+        except Exception as exc:
+            View.show_status(f"Voice test failed: {exc}")
+            return
         us_voices = [
             voice
             for voice in voices
             if voice.get("Locale", "").casefold() == "en-us"
         ]
         if not us_voices:
-            raise RuntimeError("Edge-TTS returned no US English voices.")
+            View.show_status("Voice test failed: Edge-TTS returned no US English voices.")
+            return
 
         for index, voice in enumerate(us_voices):
+            if cls._stop_voice_test:
+                break
             voice_name = voice["ShortName"]
             print(voice.get("Name") or voice_name)
-            await cls._speak(
-                f"this is {voice_name} speaking: Now is the Time for All Good Men "
-                "to Come to the Aid of the Party",
-                voice=voice_name,
-                respect_output_setting=False,
-            )
+            try:
+                await cls._speak(
+                    f"this is {voice_name} speaking: Now is the Time for All Good Men "
+                    "to Come to the Aid of the Party",
+                    voice=voice_name,
+                    respect_output_setting=False,
+                )
+            except Exception as exc:
+                View.show_status(f"Voice test stopped after error: {exc}")
+                break
+            if cls._stop_voice_test:
+                break
             if index + 1 < len(us_voices):
                 await asyncio.sleep(0.5)
 
@@ -286,6 +318,7 @@ class SpeechController:
     @classmethod
     def stop_speaking(cls) -> None:
         """Stop the current TTS utterance, if one is active."""
+        cls._stop_voice_test = True
         if not cls._is_speaking:
             return
         import pygame
@@ -306,14 +339,17 @@ class SpeechController:
         duration = duration or SpeechController.CHUNK_DURATION
 
         def _do_record() -> np.ndarray:
-            audio = sd.rec(
-                int(duration * SpeechController.SAMPLE_RATE),
-                samplerate=SpeechController.SAMPLE_RATE,
-                channels=1,
-                dtype="float32",
-            )
-            sd.wait()
-            return audio
+            with SpeechController._mic_lock:
+                if self._cancelled:
+                    return np.empty((0, 1), dtype="float32")
+                audio = sd.rec(
+                    int(duration * SpeechController.SAMPLE_RATE),
+                    samplerate=SpeechController.SAMPLE_RATE,
+                    channels=1,
+                    dtype="float32",
+                )
+                sd.wait()
+                return audio
 
         return await asyncio.to_thread(_do_record)
 
@@ -376,14 +412,24 @@ class SpeechController:
                     await asyncio.sleep(0.1)
                     continue
 
-                await self._ensure_model()
+                try:
+                    await self._ensure_model()
+                except Exception as exc:
+                    View.show_status(
+                        f"Speech recognition model failed to load: {exc}"
+                    )
+                    return
                 if auto_mode:
                     chunk = await self._record_chunk(
                         self.AUTO_CHUNK_DURATION
                     )
+                    if chunk.size == 0:
+                        continue
                     await self._handle_auto_chunk(chunk)
                 else:
                     chunk = await self._record_chunk()
+                    if chunk.size == 0:
+                        continue
                     text = await self._transcribe(chunk)
                     if not text:
                         continue
@@ -507,8 +553,13 @@ class SpeechController:
 
         if View.get_speech_output() and reply:
             self.state = SpeechState.SPEAKING
-            await View.speak(reply)
-            await asyncio.sleep(SpeechController.COOLDOWN_SECONDS)
+            try:
+                await View.speak(reply)
+                await asyncio.sleep(SpeechController.COOLDOWN_SECONDS)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                View.show_status(f"Speech output failed: {exc}")
 
         if View.get_speech_input():
             self.state = (

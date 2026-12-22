@@ -1,5 +1,6 @@
 from tkinter import ttk
 import tkinter as tk
+import math
 from functools import partial
 
 from logic.appSettings import (
@@ -235,7 +236,7 @@ class ParmsPage(ttk.Frame):
         View.get_speech_output = staticmethod(self.speech_output_var.get)
         View.get_speech_auto = staticmethod(self.speech_auto_var.get)
         View.get_speech_silence_seconds = staticmethod(
-            AppSettings.get_speech_silence_seconds
+            self._get_live_speech_silence_seconds
         )
         View.get_speak_collaboration = staticmethod(
             self.speak_collaboration_var.get
@@ -252,25 +253,69 @@ class ParmsPage(ttk.Frame):
         View.refresh_speech_controls = self.refresh_speech_controls
         self.refresh_speech_controls()
 
+    def _get_live_speech_silence_seconds(self) -> float:
+        try:
+            value = float(self.speech_silence_seconds_var.get())
+        except (TypeError, ValueError):
+            return AppSettings.get_speech_silence_seconds()
+        if (
+            math.isfinite(value)
+            and MIN_SPEECH_SILENCE_SECONDS <= value <= MAX_SPEECH_SILENCE_SECONDS
+        ):
+            return value
+        return AppSettings.get_speech_silence_seconds()
+
     def on_leave(self) -> None:
         """Persist settings when the Parameters tab is left."""
+        warnings: list[str] = []
+        try:
+            font_size = int(self.font_size_var.get())
+            if not MIN_FONT_SIZE <= font_size <= MAX_FONT_SIZE:
+                raise ValueError(
+                    f"must be from {MIN_FONT_SIZE} to {MAX_FONT_SIZE}"
+                )
+        except ValueError as exc:
+            font_size = AppSettings.get_font_size()
+            warnings.append(f"font size ({exc})")
+
+        try:
+            silence_seconds = float(self.speech_silence_seconds_var.get())
+            if (
+                not math.isfinite(silence_seconds)
+                or not MIN_SPEECH_SILENCE_SECONDS
+                <= silence_seconds
+                <= MAX_SPEECH_SILENCE_SECONDS
+            ):
+                raise ValueError(
+                    f"must be from {MIN_SPEECH_SILENCE_SECONDS:g} to "
+                    f"{MAX_SPEECH_SILENCE_SECONDS:g}"
+                )
+        except ValueError as exc:
+            silence_seconds = AppSettings.get_speech_silence_seconds()
+            warnings.append(f"silence delay ({exc})")
+
         try:
             AppSettings.save_settings(
-                font_size=int(self.font_size_var.get()),
+                font_size=font_size,
                 llm_provider=self.llm_provider_var.get(),
                 llm_model=self.llm_model_var.get(),
                 speech_auto=self.speech_auto_var.get(),
-                speech_silence_seconds=float(
-                    self.speech_silence_seconds_var.get()
-                ),
+                speech_silence_seconds=silence_seconds,
                 speak_collaboration=self.speak_collaboration_var.get(),
             )
         except (OSError, ValueError) as exc:
             View.show_status(f"Could not save settings: {exc}")
         else:
-            View.show_status(
-                "Settings saved. Font size applies after restarting the app."
-            )
+            if warnings:
+                View.show_status(
+                    "Saved valid settings; kept previous values for invalid "
+                    + ", ".join(warnings)
+                    + "."
+                )
+            else:
+                View.show_status(
+                    "Settings saved. Font size applies after restarting the app."
+                )
 
     def refresh_speech_controls(self) -> None:
         auto = self.speech_auto_var.get()

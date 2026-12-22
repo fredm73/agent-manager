@@ -25,8 +25,10 @@ class PlanningMode:
         self.pool = pool
         self.on_chat_handoff = on_chat_handoff
         self.plan: Plan | None = None
+        self._run_id: int = 0
 
     def reset(self) -> None:
+        self._run_id += 1
         self.plan = None
 
     def prepare(self, plan: Plan) -> str:
@@ -75,12 +77,15 @@ class PlanningMode:
             View.show_agent_output(message)
             return message
 
+        self._run_id += 1
+        run_id = self._run_id
         View.agents_are_running = True
         self.pool.stop_requested = False
         try:
             while (
                 capstone.status is not AgentStatus.SUCCEEDED
                 and not self.pool.stop_requested
+                and self._run_id == run_id
             ):
                 ready = [
                     info
@@ -105,15 +110,22 @@ class PlanningMode:
         except asyncio.CancelledError:
             View.show_status("Run canceled.")
             return None
+        except ExceptionGroup as exc_group:
+            details = "; ".join(str(err) for err in exc_group.exceptions)
+            message = f"ERROR: plan execution failed: {details}"
+            Globals.handleExcept(message)
+            View.show_agent_output(message)
+            return message
         except Exception as exc:
             message = f"ERROR: plan execution failed: {exc}"
             Globals.handleExcept(message)
             View.show_agent_output(message)
             return message
         finally:
-            View.agents_are_running = False
+            if self._run_id == run_id:
+                View.agents_are_running = False
 
-        if self.pool.stop_requested:
+        if self.pool.stop_requested or self._run_id != run_id:
             return None
         if capstone.result is None:
             message = "ERROR: run ended before the capstone agent completed."

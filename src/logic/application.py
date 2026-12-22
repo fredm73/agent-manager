@@ -235,11 +235,11 @@ class ApplicationController:
             View.show_agent_output(message)
             return message
         finally:
-            if is_chat_turn and self.phase is ApplicationPhase.RUNNING:
-                self.phase = ApplicationPhase.CHAT
-            View.agents_are_running = False
-            View.mode_state_changed()
             if self._active_task is current_task:
+                if is_chat_turn and self.phase is ApplicationPhase.RUNNING:
+                    self.phase = ApplicationPhase.CHAT
+                View.agents_are_running = False
+                View.mode_state_changed()
                 self._active_task = None
             if self.pool.active_task is current_task:
                 self.pool.active_task = None
@@ -353,10 +353,10 @@ class ApplicationController:
         finally:
             if self._active_task is task:
                 self._active_task = None
+                View.agents_are_running = False
+                View.mode_state_changed()
             if self.pool.active_task is task:
                 self.pool.active_task = None
-            View.agents_are_running = False
-            View.mode_state_changed()
 
     async def submit_prompt_and_await_reply(self, prompt: str) -> str:
         if not self.can_accept_speech_input():

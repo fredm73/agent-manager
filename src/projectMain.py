@@ -15,12 +15,13 @@ from tkinter import messagebox
 
 SRC_FOLDER:Path = Path(__file__).resolve().parent  #proj/src
 print(SRC_FOLDER)
-if SRC_FOLDER not in sys.path:
+if str(SRC_FOLDER) not in sys.path:
     sys.path.insert(0, str(SRC_FOLDER))
 
 from logic.app import App
 from gui.tkinterApp import TkinterApp
 from logic.appSettings import AppSettings
+from logic.speechController import SpeechController
 
 #suppress annoying print output from certain packages
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
@@ -52,7 +53,15 @@ async def main():
         while True:
             root.update()
             if initialize_task.done():
-                await initialize_task
+                try:
+                    await initialize_task
+                except Exception as exc:
+                    messagebox.showerror(
+                        "Startup error",
+                        f"Could not finish starting the application:\n{exc}",
+                        parent=root,
+                    )
+                    return
                 break
             await asyncio.sleep(0.01)
 
@@ -64,6 +73,9 @@ async def main():
     except tk.TclError:
         # Window was closed: only  kind way to stop the application
         print("Application exiting...")
+        SpeechController.stop_listening()
+        SpeechController.stop_speaking()
+        app.controller.stop_run("application closing.")
         if initialize_task is not None and not initialize_task.done():
             initialize_task.cancel()
             try:

@@ -170,6 +170,7 @@ class CollaborationMode:
         self.evidence_ledger = EvidenceLedger()
         self.research_enabled = False
         self.critic_decision: CriticDecision | None = None
+        self._run_id: int = 0
 
     def configure(self, setup: CollaborationSetup) -> None:
         created: list[AgentInfo] = []
@@ -253,6 +254,7 @@ class CollaborationMode:
         self.critic_decision = None
 
     def reset(self) -> None:
+        self._run_id += 1
         self.setup = None
         self.participants = []
         self.moderator = None
@@ -300,11 +302,14 @@ class CollaborationMode:
         ):
             raise RuntimeError("Collaboration mode has not been configured.")
 
+        self._run_id += 1
+        run_id = self._run_id
         View.agents_are_running = True
         View.show_running()
         self.pool.stop_requested = False
         cycles_to_run = setup.initial_cycles
         completed_cycles = 0
+        stop_reason: str | None = None
         try:
             if setup.completion_mode == "critic_decides":
                 cycles_to_run = setup.initial_cycles
@@ -315,10 +320,15 @@ class CollaborationMode:
                             stop_reason = (
                                 "maximum revision cycles reached"
                             )
+                            if self.capstone_agent is not None:
+                                await self._run_capstone(
+                                    self.capstone_agent,
+                                    speak_response=speak_response,
+                                )
                             break
                         completed_cycles += 1
                         for info, display_name in self.participants:
-                            if self.pool.stop_requested:
+                            if self.pool.stop_requested or self._run_id != run_id:
                                 return None
                             info.status = AgentStatus.RUNNING
                             try:
@@ -414,7 +424,7 @@ class CollaborationMode:
                     for _ in range(cycles_to_run):
                         completed_cycles += 1
                         for info, display_name in self.participants:
-                            if self.pool.stop_requested:
+                            if self.pool.stop_requested or self._run_id != run_id:
                                 return None
                             info.status = AgentStatus.RUNNING
                             try:
@@ -488,8 +498,13 @@ class CollaborationMode:
                 self._chat_handoff_context(transcript),
             )
             if report_saved:
+                summary_suffix = (
+                    f" ({stop_reason})"
+                    if stop_reason is not None
+                    else ""
+                )
                 View.show_status(
-                    "Collaboration complete. Transcript saved to "
+                    f"Collaboration complete{summary_suffix}. Transcript saved to "
                     "collaboration_transcript.txt. "
                     "Chat is ready for your next prompt."
                 )
@@ -502,7 +517,8 @@ class CollaborationMode:
             View.show_status("Collaboration canceled.")
             return None
         finally:
-            View.agents_are_running = False
+            if self._run_id == run_id:
+                View.agents_are_running = False
 
     async def _run_capstone(
         self,
@@ -706,6 +722,12 @@ class CollaborationMode:
             return
 
         older_transcript = self._format_entries(older_entries)
+        if len(older_transcript) > MAX_HANDOFF_CONTEXT_CHARACTERS:
+            marker = "\n[Earlier transcript text truncated to fit the summary limit.]"
+            older_transcript = (
+                older_transcript[: MAX_HANDOFF_CONTEXT_CHARACTERS - len(marker)]
+                + marker
+            )
         prompt = (
             f"Collaboration task and constraints:\n{setup.shared_prompt.strip()}\n\n"
             "Update the prior summary using the additional completed rounds "

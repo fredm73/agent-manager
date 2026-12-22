@@ -112,9 +112,6 @@ class PromptPage(ttk.Frame):
             prompt_input_frame, wrap="word"
         )
         self.prompt_input.grid(row=0, column=0, sticky="nsew")
-        self.prompt_input.bind(
-            "<FocusIn>", lambda e: self.prompt_input.mark_set("insert", "1.0")
-        )
         prompt_input_scroll = ttk.Scrollbar(
             prompt_input_frame, orient="vertical", command=self.prompt_input.yview
         )

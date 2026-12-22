@@ -130,7 +130,7 @@ class EvidenceLedger:
                 match.group(3).strip(),
                 match.group(4).strip(),
             )
-            if not url.startswith(("http://", "https://")):
+            if not url.lower().startswith(("http://", "https://")):
                 continue
             text = f"Search result for {query_text!r}\n{title}"
             if snippet:

@@ -21,6 +21,7 @@ class ModelConfig:
     
     """
     model_names:dict[str, list[str]] = {}
+    config_dict:dict[str, ModelConfig] = {}
 
     @classmethod
     #see if vendor has the model specified. If so, return name that pydantic Agent wants
@@ -59,7 +60,6 @@ class ModelConfig:
         results: dict[str, list[str]] = {}
         if os.getenv("OPENAI_API_KEY"):
             oai = OpenAI()
-            models = oai.models.list()
             results["openai"] = sorted(m.id for m in oai.models.list())
 
         if os.getenv("ANTHROPIC_API_KEY"):
@@ -78,7 +78,7 @@ class ModelConfig:
         return results
     
     @classmethod
-    def get_config(cls) -> None:
+    def get_config(cls) -> dict[str, ModelConfig]:
         """
         Use open_router api to get current models/prices for 3 major suppliers
         Sets the model dict
@@ -88,7 +88,7 @@ class ModelConfig:
             okID =  id.lower()
             if not 'google' in provider:
                 return True
-            if 'gemini 2.' in okID: #gemini 2.x no longer good
+            if 'gemini-2.' in okID: #gemini 2.x no longer good
                 return False
             if 'gemma' in okID:
                 return False
@@ -115,11 +115,13 @@ class ModelConfig:
             elif 'anthropic' in provider:
                 provider = 'anthropic'
              #get model id with prefix that pydantic wants;
-            okId = f'{provider}/{okId}'
-            return ModelConfig(provider_name, okId, model_name, prompt_cost, completion_cost)
+            okId = f'{provider}:{okId}'
+            return ModelConfig(provider, okId, model_name, prompt_cost, completion_cost)
 
         url = "https://openrouter.ai/api/v1/models"
-        response = requests.get(url).json()
+        resp = requests.get(url, timeout=15)
+        resp.raise_for_status()
+        response = resp.json()
         
         # Provider prefixes used in OpenRouter model IDs
         target_providers = [
@@ -135,41 +137,40 @@ class ModelConfig:
             okID:str = model_id.lower()  #e.g. google/gemini-4-neon  'provider/' precedes id
             provider:str = ""
             for x in target_providers:
-                if x in okID:
+                if okID.startswith(f"{x}/"):
                     provider = x
                     break
             if provider == "":
                 continue
             
-            model_name:str = model.get("name")
+            model_name:str = model.get("name") or ""
             if not filter(provider, okID):
                 continue
             
-            pricing = model.get("pricing", {})
-            if provider == 'google' and okID.removeprefix('google/') not in official_model_names['gemini']:
-                continue
-            elif provider == 'openai' and okID.removeprefix('openai/') not in official_model_names['openai']:
-                continue
-            elif provider == 'anthropic' and okID.removeprefix('anthropic/') not in official_model_names['anthropic']:
+            pricing = model.get("pricing") or {}
+            vendor_models = official_model_names.get(provider)
+            if not vendor_models or okID.removeprefix(f"{provider}/") not in vendor_models:
                 continue
             
             # Convert per-token floats to per-1M-token floats
-            prompt_cost = float(pricing.get("prompt", 0)) * 1_000_000
+            try:
+                raw_prompt = pricing.get("prompt")
+                raw_completion = pricing.get("completion")
+                prompt_cost = float(0 if raw_prompt is None else raw_prompt) * 1_000_000
+                completion_cost = float(0 if raw_completion is None else raw_completion) * 1_000_000
+            except (TypeError, ValueError):
+                continue
             prompt_cost = round(prompt_cost, 2)
-            completion_cost = float(pricing.get("completion", 0)) * 1_000_000
-            completion_cost = round(completion_cost,2)
+            completion_cost = round(completion_cost, 2)
             if prompt_cost > 2.50: #exclude if > $2.50/M
                 continue
-            if "batch" in model.get("name"):
+            if "batch" in model_name.lower():
                 continue
 
-            make_config(provider, model_id, model_name, prompt_cost, completion_cost)
-
-            okConfig = ModelConfig(provider, model_id, 
-                                model_name, prompt_cost, completion_cost)
-            ModelConfig.config_dict[model_id] = okConfig
+            okConfig = make_config(provider, model_id, model_name, prompt_cost, completion_cost)
+            ModelConfig.config_dict[okConfig.id] = okConfig
             
-        return None
+        return ModelConfig.config_dict
 
     def __init__(self, provider:str, id:str, name:str, prompt_cost:float,
                  completion_cost:float):

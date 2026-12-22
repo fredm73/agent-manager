@@ -51,11 +51,11 @@ class Logger:
                         View.show_log_item('TOOL RETURN', part.content)
 
         # 3. Trap and Log Token Usage
-        usage = agent_result.usage()
+        usage = agent_result.usage
         hdr = f"{agent.name or 'Agent'} -- TOKEN USAGE"
         View.show_log_item(hdr, ' ')
-        View.show_log_item(' ', f"Request Tokens: {usage.request_tokens}")
-        View.show_log_item(' ', f"Response Tokens: {usage.response_tokens}")
+        View.show_log_item(' ', f"Input Tokens: {usage.input_tokens}")
+        View.show_log_item(' ', f"Output Tokens: {usage.output_tokens}")
         View.show_log_item(' ', f"Total Tokens: {usage.total_tokens}")
 
         # 4. Trap and Log Final Result

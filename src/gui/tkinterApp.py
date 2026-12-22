@@ -23,7 +23,7 @@ class TkinterApp(tk.Tk):
         self.app = app
         Globals.tkinter_root = self
 
-        self.title("Agent Manager V1")
+        self.title("Agent Manager V1.1")
         self.geometry("1400x1100")
 
         # Reserve the status bar before the expanding content takes the space.

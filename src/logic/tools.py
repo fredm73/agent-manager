@@ -3,6 +3,8 @@ from __future__ import annotations
 import inspect
 import asyncio
 import json
+import sys
+import weakref
 import trafilatura
 import yaml
 from trafilatura.settings import use_config
@@ -59,13 +61,21 @@ class Tools:
 
     tool_strings: str = ''             # "name -- docstring" lines joined by \n
     tool_dict: dict[str, Tool[Any]] = {}    # tool name → pydantic Tool
-    printer_lock:asyncio.Lock = asyncio.Lock()
-    speak_lock:asyncio.Lock = asyncio.Lock()
-    ask_user_lock:asyncio.Lock = asyncio.Lock()
+    _locks_by_loop: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]] = weakref.WeakKeyDictionary()
     skill_usages: dict[str, str] = {}
     skill_texts: dict[str, str] = {}
     skill_set:str = ""
     skill_docstring: str = ""
+
+    @classmethod
+    def _get_lock(cls, name: str) -> asyncio.Lock:
+        loop = asyncio.get_running_loop()
+        loop_locks = cls._locks_by_loop.setdefault(loop, {})
+        lock = loop_locks.get(name)
+        if lock is None:
+            lock = asyncio.Lock()
+            loop_locks[name] = lock
+        return lock
 
     @classmethod
     def initialize(cls) -> tuple[str, dict[str, Tool[Any]]]:
@@ -283,7 +293,8 @@ class Tools:
     
         config = use_config()
         config.set("DEFAULT", "EXTRACTION_TIMEOUT", "0")
-        content = trafilatura.extract(
+        content = await asyncio.to_thread(
+            trafilatura.extract,
             downloaded,
             include_formatting=False,
             include_links=True,
@@ -311,11 +322,8 @@ class Tools:
             print("\n-----------printer tool--------------\n")
             print(toPrint)
     
-        async with Tools.printer_lock: #avoid interleaving prints (with another agent printing)
-            try:
-                await asyncio.to_thread(tool_print)
-            finally:
-                pass
+        async with Tools._get_lock("printer"): #avoid interleaving prints (with another agent printing)
+            await asyncio.to_thread(tool_print)
         return None
     
     
@@ -348,7 +356,7 @@ class Tools:
             User's answer as a string.
         """
         loop = asyncio.get_running_loop()
-        async with Tools.ask_user_lock:
+        async with Tools._get_lock("ask_user"):
             response: asyncio.Future[str] = loop.create_future()
     
             def on_submit(answer: str) -> None:
@@ -388,10 +396,8 @@ class Tools:
         Returns:
             Empty string on success; error message on failure.
         """
-        if not filename or not content:
-            msg: str = "Error: Invalid input. Must contain both 'filename' and 'content'"
-            View.stop_run(msg)
-            return msg
+        if not filename:
+            return "ERROR: Invalid input. Must contain 'filename'."
     
         def do_write(filename: str, content: str, append: bool) -> str:
             try:
@@ -400,13 +406,9 @@ class Tools:
                     file.write(content)
                 return ""
             except OSError as e:
-                msg: str = f"Error: System failed to write file. {e}"
-                View.stop_run(msg)
-                return msg
+                return f"ERROR: System failed to write file. {e}"
             except Exception as e:
-                msg: str = f"Error: An unexpected error occurred. {e}"
-                View.stop_run(msg)
-                return msg
+                return f"ERROR: An unexpected error occurred. {e}"
     
         error = await asyncio.to_thread(do_write, filename, content, append)
         if error:
@@ -425,7 +427,7 @@ class Tools:
             File contents as a string, or error message starting with 'ERROR'.
         """
         if not filename:
-            return Globals.handleExcept("ERROR: Invalid input. must contain the filename")
+            return "ERROR: Invalid input. Must contain the filename."
     
         path = Path(filename)
         target = path if path.is_file() else None
@@ -436,29 +438,22 @@ class Tools:
             target = matches[0] if matches else None
     
         if target is None:
-            return Globals.handleExcept(
+            return (
                 f"ERROR: File '{filename}' not found in current or parent directories."
             )
     
-        def doRead(filename):
-            msg: str
+        def do_read(file_path: Path) -> str:
             try:
-                with open(target, "r", encoding="utf-8") as f:
-                    return f.read()  # use asyncio version of read
+                with open(file_path, "r", encoding="utf-8") as f:
+                    return f.read()
             except FileNotFoundError:
-                msg = f"ERROR: File '{filename}' not found."
-                View.stop_run(msg)
-                return msg
+                return f"ERROR: File '{filename}' not found."
             except OSError as e:
-                msg = f"ERROR: System failed to read file. {e}"
-                View.stop_run(msg)
-                return msg
+                return f"ERROR: System failed to read file. {e}"
             except Exception as e:
-                msg = f"ERROR: An unexpected error occurred. {e}"
-                View.stop_run(msg)
-                return msg
+                return f"ERROR: An unexpected error occurred. {e}"
     
-        return await asyncio.to_thread(doRead, filename)
+        return await asyncio.to_thread(do_read, target)
     
     
     @Tool
@@ -474,29 +469,23 @@ class Tools:
         # this is very unsafe: how to make it safer and still useful?
         msg: str
         if not filename:
-            msg = "ERROR: No filename provided."
-            View.stop_run(msg)
-            return msg
+            return "ERROR: No filename provided."
     
         print(f"ATTENTION: A request has been made to execute the file: {filename}.")
         user_input: bool = View.askyesno("Run a python file", f"run this file {filename}?")
         if not user_input:
-            msg = "ERROR: file was NOT executed because user declined execution"
-            View.stop_run(msg)
-            return msg
+            return "ERROR: file was NOT executed because user declined execution"
     
         timeout: int = 60
         try:
             proc = await asyncio.create_subprocess_exec(
-                "python",
+                sys.executable,
                 filename,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
         except Exception as e:
-            msg = f"ERROR: Failed to start process: {str(e)}"
-            View.stop_run(msg)
-            return msg
+            return f"ERROR: Failed to start process: {str(e)}"
     
         try:
             stdout, stderr = await asyncio.wait_for(
@@ -505,27 +494,23 @@ class Tools:
         except asyncio.TimeoutError:
             try:
                 proc.kill()
-            except:
+            except ProcessLookupError:
                 pass
-            msg = f"ERROR: Tools.run_python *failed*: Operation timed out after {timeout} seconds"
-            View.stop_run(msg)
-            return msg
+            await proc.wait()
+            return f"ERROR: Tools.run_python *failed*: Operation timed out after {timeout} seconds"
         except Exception as ex:
             try:
                 proc.kill()
-            except:
+            except ProcessLookupError:
                 pass
-            msg = f"ERROR: Tools.run_python *failed*: {ex}"
-            View.stop_run(msg)
-            return msg
+            await proc.wait()
+            return f"ERROR: Tools.run_python *failed*: {ex}"
     
         if proc.returncode == 0:
             print(f"{filename} executed successfully")
-            msg = f"{stdout.decode()}"
-            return msg
+            return stdout.decode(errors="replace")
     
         msg = f"ERROR: Script {filename} exited with code {proc.returncode}"
         if stderr:
-            msg += f"\nstderr: {stderr.decode()}"
-        View.stop_run(msg)
+            msg += f"\nstderr: {stderr.decode(errors='replace')}"
         return msg

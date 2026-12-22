@@ -19,6 +19,7 @@ class ChatMode:
         self.pool = pool
         self.agent_info: AgentInfo | None = None
         self.history: list[Any] = []
+        self._run_id: int = 0
 
     def configure(self, spec: AgentSpec) -> None:
         if spec.depends_on or spec.capstone:
@@ -47,6 +48,7 @@ class ChatMode:
         self.configure(spec)
 
     def reset(self) -> None:
+        self._run_id += 1
         self.agent_info = None
         self.history = []
 
@@ -73,6 +75,8 @@ class ChatMode:
                 raise
             self.agent_info = info
 
+        self._run_id += 1
+        run_id = self._run_id
         View.agents_are_running = True
         View.show_status("Sending prompt...")
         info.status = AgentStatus.RUNNING
@@ -92,8 +96,11 @@ class ChatMode:
             View.show_chat_response(message)
             return message
         finally:
-            View.agents_are_running = False
+            if self._run_id == run_id:
+                View.agents_are_running = False
 
+        if self._run_id != run_id:
+            return str(result.output)
         info.result = result
         info.status = AgentStatus.SUCCEEDED
         self.history = result.all_messages()
@@ -103,6 +110,7 @@ class ChatMode:
             "assistant_responses.md",
             f"# Response\n\n{str(result.output).rstrip()}",
         )
+        View.agents_are_running = False
         View.show_status("Ready for next prompt.")
         View.show_chat_response(str(result.output))
         if speak_response and View.get_speech_output():

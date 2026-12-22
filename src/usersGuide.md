@@ -1,8 +1,22 @@
 # Agent Manager — Users' Guide
+**V1.1 12/21/2026**
 
 Welcome! This guide explains how to select an application type and, for Chat,
 a chat setup, submit prompts to start work, use each execution mode, and configure
 models, logging, and voice controls.
+
+## Contents
+
+1. [Overview](#1-overview)
+2. [The Prompt Tab](#2-the-prompt-tab)
+3. [The Parms Tab](#3-the-parms-tab)
+4. [The Log Tab](#4-the-log-tab)
+5. [The Help Tab](#5-the-help-tab)
+6. [Typical Workflow (Summary)](#6-typical-workflow-summary)
+7. [Tips & Tool Safety](#7-tips--tool-safety)
+8. [Troubleshooting](#8-troubleshooting)
+9. [Appendix 1 — User Files for Agent Control](#appendix-1)
+10. [Appendix 2 — Notes on Collaboration Output](#appendix-2)
 
 ---
 
@@ -22,6 +36,12 @@ currently doing (e.g. "Ready for prompt input.", "Running agents...").
 While agents are working, a separate field on the right shows the active
 agent name or names. This does not replace the status message; when several
 agents run in parallel, the field lists the agents that are currently active.
+
+During use, the app appends output records to files in the working directory:
+
+- `plan.md` — generated Planning-mode plans
+- `assistant_responses.md` — Planning capstone results and Chat replies
+- `collaboration_transcript.txt` — completed Collaboration transcripts
 
 ---
 
@@ -71,7 +91,7 @@ instructions for an ongoing chat.
 
 ### 2.4 Planning mode
 
-The planner creates a dependency-ordered plan.The inital prompt can be unstructured (but very specific). The planner will determine how many agents should be created, the order in which they should run, and which can be run in parallel.
+The planner creates a dependency-ordered plan. The initial prompt can be unstructured (but very specific). The planner will determine how many agents should be created, the order in which they should run, and which can be run in parallel.
 Once a plan is created, one of two things happens:
 
 - **Auto accept plan is OFF (default):** The proposed plan is displayed in
@@ -110,8 +130,10 @@ Collaboration allows an ordered list of agents to collaborate by contributing to
 
 In a cycle each participant receives the shared instructions, a prompt specific to that agent, and the transcript of all earlier contributions. It then contributes its output to the transcript.
 
-After the initial cycles have finished the moderator asks the user if she wants to
-finish (and so switch to chat-mode) or continue. To continue she specifies how many additional cycles to run. For example, answer **"Finish"** or **“Continue for 2 more cycles.”**. When cycling is finished the chat agent then starts with the completed transcript as context. You can ask questions about the collaboration at that point.
+After the initial cycles have finished the moderator asks you if you want to
+finish (and so switch to chat mode) or continue. To continue, specify how many additional cycles to run. For example, answer **"Finish"** or **"Continue for 2 more cycles."**. When cycling is finished the chat agent then starts with the completed transcript as context. You can ask questions about the collaboration at that point.
+
+Long collaborations automatically summarize earlier rounds as the combined transcript and research evidence approach the context limit, keeping recent rounds verbatim.
 
 #### Collaboration Structure
 It is useful to divide the starting prompt into clearly defined sections, as suggested below. 
@@ -120,16 +142,16 @@ It is useful to divide the starting prompt into clearly defined sections, as sug
   This section will result in a prompt shared by all agents. 
   State the task and any decision criteria explicitly. “Find the best system”
   is easier to answer usefully if you explain what “best” means and for whom.
-  Instead of 'Shared Task', a section labeled **Problem** is suggested if you are trying to solve a specifc problem (say in mathematics, physics, or the like), where a concrete final solution is desired. 
+  Instead of 'Shared Task', a section labeled **Problem** is suggested if you are trying to solve a specific problem (say in mathematics, physics, or the like), where a concrete final solution is desired. 
   
-  This section should also include `initial cycles`. That is the number of times the list of agents will be executed. After those have been completed, the user will be asked if she wants to execute more cycles and how many.
+  This section should also include `initial cycles`. That is the number of times the list of agents will be executed. After those have been completed, you will be asked if you want to execute more cycles and how many.
 
 **Required Result**: optional. If used it will be shared with all agents. It can specify
   output criteria and constraints, such as required assumptions, format, proof rigor, or unit conventions. 
 
 **Capstone Agent**: this section is optional. It describes what you want it to do: for example, judge which participant made the most persuasive case, or synthesize the group's recommendations. The Capstone is not a discussion participant. It runs after each completed *block* of cycles, before the moderator asks whether to finish and switch to chat or continue. Its output is shown separately and is *not* included in the collaboration transcript. If you continue for more cycles the Capstone runs again after those cycles; if you do not request one, no Capstone agent is created. 
  
-**Participants**: The last section of your intital prompt should be a numbered list of agents. Specify each participant in the order you want them to execute. For each agent, give **name and specific role**. This will be the inital prompt for each agent. Keep each participant's role distinct. For example, ask a summarizer to
+**Participants**: The last section of your initial prompt should be a numbered list of agents. Specify each participant in the order you want them to execute. For each agent, give **name and specific role**. This will be the initial prompt for each agent. Keep each participant's role distinct. For example, ask a summarizer to
 synthesize the current proposal rather than introduce another specialist
 viewpoint.  
 
@@ -144,9 +166,9 @@ views from interpretation. Avoid asking them to invent quotations.
 Do not assign solution steps or named theorems to agents before they have
 explored the problem. Give roles and verification obligations instead.
 
-If you have a critic agent it must be the last in this list. THe purpose of the critic is to decide if the problem has been solved and cycles should stop. Your prompt for the critic should contain the criteria that determines if the problem has been solved. The critic returns `solved`, `unsolved`, or `blocked`. When `unsolved` is returned you should specify that output should also contain numbered defects and concrete revision instructions. This will help the other agents when a new cycle is started.  When `solved` is returned, you should have the critic explain the solution. `solved` stops the agent cycles, even if the `maximum cyles` has not been reached, nor the `initial cycles`. 
+If you have a critic agent it must be the last in this list. The purpose of the critic is to decide if the problem has been solved and cycles should stop. Your prompt for the critic should contain the criteria that determines if the problem has been solved. The critic returns `solved`, `unsolved`, or `blocked`. When `unsolved` is returned you should specify that output should also contain numbered defects and concrete revision instructions. This will help the other agents when a new cycle is started. When `solved` is returned, you should have the critic explain the solution. `solved` or `blocked` stops the agent cycles even if `maximum cycles` or `initial cycles` has not been reached. If `maximum cycles` is reached without the critic declaring `solved` or `blocked`, the collaboration stops, the optional Capstone agent still runs if configured, and the stop reason is shown in the status bar.
 
-Example prompts are give below.
+Example prompts are given below.
 
 #### Example 1: Historical collaboration about slavery
 
@@ -187,7 +209,7 @@ PARTICIPANTS, IN THIS ORDER:
    that his life and work came much later than Jefferson's and Lincoln's.
 
 ```
-When the moderator asks yhou whether to finish or continue, a possible response is:
+When the moderator asks you whether to finish or continue, a possible response is:
 
 ```text
 Continue for 2 more cycles.
@@ -262,9 +284,9 @@ INITIAL CYCLES
 1
 
 CRITIC AGENT
-  completion_mode: critic_decides` 
+  completion_mode: critic_decides
   critic_agent_name: LaGrange
-  maximum cycles:4 
+  maximum cycles: 4
 
 PARTICIPANTS, IN THIS ORDER
 1. Problem Interpreter
@@ -300,7 +322,7 @@ PARTICIPANTS, IN THIS ORDER
 
 #### Example 4: Solve a numeric physics problem
 
-```text
+```text 
 Solve the following problem using collaboration.
 
 PROBLEM
@@ -348,13 +370,13 @@ PARTICIPANTS, IN THIS ORDER
 7. Critic
    Your name is Newton.  Verify interpretation, model choice, derivation,
    units, calculation, limiting behavior, and whether the requested quantity
-   was found. Return status="solved" if a solution has been found and is acceptable; returhn "unsolved" with numbered defects and concrete revision instructions so that
+   was found. Return status="solved" if a solution has been found and is acceptable; return "unsolved" with numbered defects and concrete revision instructions so that
    the next cycle is more likely to find the solution; return "blocked" for genuinely missing data.
 ```
 
 #### Example 5: Debate
 
-```text
+```text 
 Create a collaboration debate to decide which of these works is the great American
 drama: Death of a Salesman, Angels in America, or Who's Afraid of Virginia
 Woolf.
@@ -445,30 +467,40 @@ PARTICIPANTS, IN THIS ORDER
 
 ```
 
-### 2.7 Stopping a run
+### 2.7 Stopping a run and ending speech
 
-Click **stop run** to cancel active work or end the current session. After
+Click **stop run** (labeled **end run** in Chat mode) to cancel active work or end the current session. After
 confirmation, the app clears its agents, results, conversation context, and
 displayed output. You can then select an application type and, for Chat, a chat setup,
 enter a prompt, and click **submit prompt** to start a new workflow. During Collaboration, this also ends the current cycle sequence.
 
+Click **end speech** while audio is playing to stop the current spoken output (or cancel a running voice test) without ending the session.
+
 ### 2.8 Test button
 
-The **Test** button was used by the developer to test parts of the system. It is not useful for you, the user, unless you want to modify code and test pieces of the code you modified.
+The **Test** button plays a spoken sample for every available US English Edge-TTS voice in sequence (requires internet access). It is primarily for auditioning voices and testing speech output; click **end speech** to stop it early.
 
 ---
 
 ## 3. The Parms Tab
 
 Use this tab to configure how the app behaves before (or between) prompts.
+Settings are saved to `src/app_settings.json` automatically when you leave the
+**Parms** tab.
 
-### 3.1 Model selection
+### 3.1 Display settings
 
-The **Select Model** dropdown lists the available AI models. 
-```
-Pick whichever model you'd like new agents to use. You must have an account from the model supplier and have set an environment variable to your api_key (as specified by the supplier). The suppliers supported are OpenAI, Anthropic, and Google.
+Under **Display**, set **Font size** (integer from 6 to 48). Font size changes
+apply after restarting the app.
 
-### 3.2 Logging options
+### 3.2 Model selection
+
+Under **Language model**, enter the **Provider** (for example `google`, `openai`,
+or `anthropic`) and **Model** name you want agents to use. You must have an
+account with that supplier and set the corresponding API key environment
+variable (`GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY`).
+
+### 3.3 Logging options
 
 Under **Logging**, two checkboxes control what gets written to the Log tab:
 
@@ -482,7 +514,7 @@ including any token usage reported before the failure, is logged even when
 **Log Agents** is off. A provider may not report token usage for a rejected
 request.
 
-### 3.3 Speech options
+### 3.4 Speech options
 
 Under **Speech**, speech input and output are separated:
 
@@ -490,7 +522,9 @@ Under **Speech**, speech input and output are separated:
   is active and its first prompt has been submitted using the text box and
   **submit prompt** button. After a planning or collaboration handoff, enter
   that first Chat prompt the same way. The microphone does not capture audio
-  outside an eligible Chat turn.
+  outside an eligible Chat turn. Enabling speech input loads the
+  `faster-whisper` `small` model on CPU (downloaded on first use, which may
+  take a moment).
 - **Auto-submit after silence** — when checked, speak naturally without wake,
   execute, or cancel phrases. The app submits the recognized prompt after the
   configured silence delay, then listens again after responding.
@@ -502,10 +536,16 @@ Under **Speech**, speech input and output are separated:
   configured **Wake phrase** (default: `agent manager`), **Execute phrase**
   (default: `go ahead`), and **Cancel phrase** (default: `ignore input`).
   Phrase matching is not case-sensitive.
-- **Speak Chat responses** — reads Chat-mode replies aloud.
+- **Speak Chat responses** — reads Chat-mode replies aloud using Edge-TTS
+  (requires an internet connection).
 - **Speak collaboration contributions** — when enabled together with Speech
-  Output, reads each collaboration contribution and capstone result aloud.
-  Collaboration speech is off by default.
+  Output, reads each collaboration contribution, capstone result, and completion
+  announcement aloud. Collaboration speech is off by default.
+
+**Persistence:** `Auto-submit after silence`, `Silence delay`, and `Speak
+collaboration contributions` are saved in `src/app_settings.json` when you leave
+the **Parms** tab. `Speech Input`, `Speech Output`, and the wake/execute/cancel
+phrases reset to their defaults each time the app starts.
 
 **Typical voice flow:**
 1. Start Chat mode or wait for a handoff, then type the first Chat prompt and
@@ -522,7 +562,7 @@ speakers or a virtual audio device). This is audio-based interaction, not a
 direct model/API connection; transcription and silence timing affect turn
 boundaries.
 
-### 3.4 Model and web usage limits
+### 3.5 Model and web usage limits
 
 The app applies editable per-agent limits to model requests, tool calls, and
 reported input/output tokens. It also limits extracted webpage text and the
@@ -537,18 +577,19 @@ Aggregate limits still apply either way.
 
 ---
 
-## 4. The Log Tab
+## 4. The Log Tab 
 
-This tab displays a scrollable, read-only technical log — agent prompts,
+This tab displays a scrollable technical log — agent prompts,
 tool calls and results, token usage, and final outputs — controlled by the
-**Log Agents** / **Log Logic** checkboxes on the Parms tab. It's primarily
+**Log Agents** / **Log Logic** checkboxes on the Parms tab. (The text area is
+currently editable.) It's primarily
 useful for troubleshooting or understanding exactly what the agents did.
 Compact failed-run summaries are always shown, even when detailed agent
 logging is disabled.
 
 ---
 
-## 5. The Help Tab
+## 5. The Help Tab 
 
 Three buttons open resources in your default web browser:
 
@@ -558,7 +599,7 @@ Three buttons open resources in your default web browser:
 
 ---
 
-## 6. Typical Workflow (Summary)
+## 6. Typical Workflow (Summary) 
 
 1. **(Optional)** Go to **Parms** and choose your model, logging, and speech
    preferences.
@@ -578,7 +619,7 @@ Three buttons open resources in your default web browser:
 
 ---
 
-## 7. Tips
+## 7. Tips & Tool Safety
 
 - If **submit prompt** or **run plan** appear disabled, it's usually because
   agents are already running, or because you're waiting on a step (e.g. a
@@ -593,167 +634,80 @@ Three buttons open resources in your default web browser:
 - Web search providers can fail temporarily. The app tries alternate
   providers; if they all fail, the agent receives the error and can try a
   more focused search instead of stopping the entire run.
+- **Tool safety:** `run_python` always prompts for confirmation before executing
+  a script. `write_file` replaces an existing file's contents by default (unless
+  the agent passes `append=true`), so review plans before approving runs that
+  modify files.
 
-## 8. Adding Skills
+---
 
-Add a Markdown file anywhere under `src/skills` to make a skill available to
-agents. The filename without `.md` is the skill keyword passed to the
-`get_skill` tool. Skill keywords must be unique, including across subfolders.
+## 8. Troubleshooting
 
-Each file must begin with YAML front matter containing a short `usage`
-description, followed by a closing `---` line. Put the full skill instructions
-in the Markdown body after that line:
+| Issue | What to check |
+|-------|----------------|
+| Invalid provider or model error | Confirm **Provider** (`google`, `openai`, or `anthropic`) and **Model** on the **Parms** tab match a model available to your API key, and leave the **Parms** tab so the change saves. |
+| Missing or rejected API key | Verify `GEMINI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` is set in your environment (not in `src/app_settings.json`). |
+| Speech output unavailable at startup | Edge-TTS requires an internet connection to fetch voices and synthesize speech. The app still runs normally without speech. |
+| Settings warning on startup / reset needed | Check or delete `src/app_settings.json`; the app recreates it with valid defaults on the next launch. |
+| Run stops with usage-limit error | Check or adjust per-agent limits in `src/logic/llm_limits.py`, and inspect the **Log** tab for token/tool counts. |
+   
+# Appendix 1
+## User Files for Agent Control
+### src/chatSetup  
+Use this folder to store (md) files to setup the chat mode. You can specify how the chat agent is to behave (e.g. as a famous person), or any other details. Name the file appropriately as it appears in a drop-down menu on the Prompt Page. The content of one of these files will precede any initial prompt you give (in chat mode).
+  
+### src/prompts 
+Put (md) files in this folder for saving and editing prompts you might wish to reuse. Often, for long prompts, it takes a few tries to get it right. A file in this folder gives you a place to edit a prompt under development, and/or to reuse a prompt. To use one, ask an agent that has the `read_file` tool to read `prompts/foo.md` (this relies on the agent's `read_file` tool rather than a special GUI command).
 
-```md
+### src/skills
+Put (md) files in this folder that contain useful instructions to potentially many agents. An example is `src/skills/drawing.md`, which tailors all drawing with specific parameters. Here is an example:  
+
+```
 ---
 usage: >-
-  Use this skill for drawing requests. Create an SVG and save its XML in a file.
+  Use this skill for drawing requests. 
 ---
 
 # Drawing
 
-Create the drawing as SVG and place the XML in a file.
+FOLLOW THESE INSTRUCTIONS:
+
+You are creating a drawing using SVG.
+
+1. Generate valid SVG XML.
+2. Use a viewBox of "0 0 800 600".
+3. Use a white background.
+4. Save the SVG to "drawing.svg".
+
+Do not simply describe the drawing.
+You must create it.
 ```
-
-The `usage` description appears in the `get_skill` tool's description so an
-agent can decide when to request the skill. When called with the filename
-keyword (for example, `drawing` for `drawing.md`), `get_skill` returns the
-Markdown body. New files are loaded when the application initializes; restart
-the app after adding or editing a skill.
+ 
+A file in this folder MUST start with YAML front matter enclosed by `---` lines containing a string `usage` field (for example `usage: >-` for a folded multiline string, or `usage: "..."` for a single-line string). The `usage` text should briefly describe when the skill applies. All skill usage descriptions are included in the `get_skill` tool description for agents that have `get_skill` assigned; the full Markdown body after the front matter is only loaded when an agent actually calls `get_skill`. In this example, if a prompt asks to "draw a cat" and the agent has `get_skill`, it can fetch `src/skills/drawing.md` and follow those instructions.
    
+# Appendix 2
+## Output from Collaboration to Prove Lagrange's Theorem
 
-# Appendix
-## Output from Collaboration to Prove Lagrange's Thereom
+When warranted, agents produce Markdown and LaTeX prose. To render such text
+externally, you can use tools such as:
 
-=================================== 
-Note: to render the text, use one of these websites:
 - https://omypdf.com/
 - https://stackedit.io/
 - https://upmath.me/
-=================================== 
 
-Starting collaboration...
+### Note on the `solveLagrange.md` sample run
 
-Round 1 — Solver:
-### Definitions and Hypotheses
+In an earlier sample run of `src/prompts/solveLagrange.md`, the output ended with
+the **Moderator** asking whether to finish or continue after Cycle 1 even though
+the prompt intended `critic_decides` mode. Two formatting issues in the prompt
+caused confusion:
 
-Let $(G, \cdot)$ be a finite group, writing juxtaposition $ab$ for $a \cdot b$. By the standard group axioms:
-- **Closure:** For all $a, b \in G$, $ab \in G$.
-- **Associativity:** For all $a, b, c \in G$, $(ab)c = a(bc)$.
-- **Identity:** There exists $e \in G$ such that $eg = ge = g$ for all $g \in G$.
-- **Inverses:** For each $g \in G$, there exists $g^{-1} \in G$ such that $gg^{-1} = g^{-1}g = e$.
+1. Under `CRITIC AGENT`, `completion_mode: critic_decides` had a stray trailing
+   backtick (fixed in Example 3 above).
+2. The prompt did not clearly bind the final **Critic** participant to the
+   structured `critic_decides` configuration.
 
-Let $H \subseteq G$ be a subgroup of $G$. That is:
-- $e \in H$ (in particular, $H \neq \emptyset$);
-- **Closure:** For all $h_1, h_2 \in H$, $h_1h_2 \in H$;
-- **Inverses:** For all $h \in H$, $h^{-1} \in H$.
-
-*(Remark: If one uses the equivalent one-step definition—$H$ is a nonempty subset of $G$ closed under $xy^{-1}$—the three conditions above follow immediately: picking $h \in H$ gives $e = hh^{-1} \in H$; then for any $h \in H$, $h^{-1} = eh^{-1} \in H$; and for any $h_1, h_2 \in H$, $h_1h_2 = h_1(h_2^{-1})^{-1} \in H$, since $h_2h_2^{-1} = h_2^{-1}h_2 = e$ implies $(h_2^{-1})^{-1} = h_2$ by uniqueness of inverses.)*
-
-For any finite set $S$, $|S| \in \mathbb{Z}_{\ge 0}$ denotes its cardinality. Since $G$ is finite and $e \in H \subseteq G$, both $G$ and $H$ are finite and nonempty ($|G| \ge 1$ and $|H| \ge 1$). For integers $a, b \in \mathbb{Z}$, we say $a$ **divides** $b$ (written $a \mid b$) if there exists $k \in \mathbb{Z}$ such that $b = ka$.
-
-**Goal:** Prove that there exists an integer $k \ge 1$ such that $|G| = k|H|$, and hence $|H| \mid |G|$.
-
-**Assumptions explicitly excluded:** We do not assume Lagrange's theorem, the orbit–stabilizer theorem, the index formula $[G:H] = |G|/|H|$, quotient-group cardinality formulas, or the assertion that cosets partition $G$ into equal-sized sets. Only the group and subgroup axioms above and the following elementary set-theoretic facts are used:
-1. If $f : A \to B$ is a bijection and $A$ is finite, then $B$ is finite and $|B| = |A|$.
-2. If $G$ is finite, its power set $\mathcal{P}(G)$ is finite (hence every subset of $\mathcal{P}(G)$ is finite).
-3. If $C_1, \dots, C_k$ ($k \ge 1$) are finite, pairwise disjoint sets, then $\bigcup_{i=1}^k C_i$ is finite and $\left|\bigcup_{i=1}^k C_i\right| = \sum_{i=1}^k |C_i|$ (which follows by induction on $k$ from $|A \cup B| = |A| + |B|$ for disjoint finite sets $A, B$, with base case $k = 1$ immediate).
-
----
-
-### Proof Strategy
-
-Three standard approaches prove the result:
-1. **Left cosets via an equivalence relation:** Define $a \sim b \iff b^{-1}a \in H$, prove $\sim$ is an equivalence relation, identify its equivalence classes as the left cosets $aH = \{ah : h \in H\}$, and show each $aH$ is in bijection with $H$.
-2. **Direct left-coset partition:** Define $gH = \{gh : h \in H\}$ directly, prove that the distinct left cosets cover $G$ and are pairwise disjoint, and prove $|gH| = |H|$ via the bijection $h \mapsto gh$.
-3. **Group actions:** Let $H$ act on $G$ by right multiplication $h \cdot g = gh^{-1}$ (or left multiplication $h \cdot g = hg$); the orbits are cosets and all stabilizers are trivial.
-
-Approach 2 is the most direct and self-contained: it uses no auxiliary theorem on equivalence relations or group actions and avoids needing inverses inside the bijection. (Right cosets $Hg = \{hg : h \in H\}$ work symmetrically.) Note that $G$ is **not** assumed to be abelian, so care is taken to distinguish left and right multiplication throughout.
-
----
-
-### Proof
-
-For each $g \in G$, define the **left coset** of $H$ determined by $g$ to be the subset
-$$gH = \{gh : h \in H\} \subseteq G$$
-(the inclusion $gH \subseteq G$ holds by closure of $G$, since $H \subseteq G$). Define
-$$\mathcal{L} = \{gH : g \in G\} \subseteq \mathcal{P}(G)$$
-to be the **set** of all distinct left cosets of $H$ in $G$. Because $\mathcal{L}$ is a set of subsets of $G$, equal cosets $g_1H = g_2H$ correspond to a single element of $\mathcal{L}$.
-
-**Claim 1 (Covering and nonemptiness).** *For every $g \in G$, $g \in gH$ (so $gH \neq \emptyset$). Moreover,*
-$$G = \bigcup_{C \in \mathcal{L}} C.$$
-
-*Proof.* Let $g \in G$. Because $H$ is a subgroup, $e \in H$, so by the identity axiom $g = ge \in \{gh : h \in H\} = gH$. Hence $gH \neq \emptyset$. Since every $C \in \mathcal{L}$ is a subset of $G$, we have $\bigcup_{C \in \mathcal{L}} C \subseteq G$. Conversely, for every $g \in G$, we have $g \in gH$ and $gH \in \mathcal{L}$, so $g \in \bigcup_{C \in \mathcal{L}} C$. Thus $G = \bigcup_{C \in \mathcal{L}} C$. $\square$
-
-**Claim 2 (Equality criterion for left cosets).** *For all $a, b \in G$, the following statements are equivalent:*
-1. $aH = bH$;
-2. $a \in bH$;
-3. $b^{-1}a \in H$.
-
-*Proof.*
-- $(1) \implies (2)$: Suppose $aH = bH$. By Claim 1, $a \in aH$, so $a \in bH$.
-- $(2) \implies (3)$: Suppose $a \in bH$. Then there exists $h \in H$ such that $a = bh$. Multiplying both sides on the left by $b^{-1}$ and applying associativity, the inverse axiom, and the identity axiom gives
-  $$b^{-1}a = b^{-1}(bh) = (b^{-1}b)h = eh = h \in H.$$
-- $(3) \implies (1)$: Suppose $b^{-1}a \in H$, and set $h_0 = b^{-1}a \in H$. Then
-  $$bh_0 = b(b^{-1}a) = (bb^{-1})a = ea = a.$$
-  Since $H$ is closed under inverses, $h_0^{-1} \in H$, and
-  $$ah_0^{-1} = (bh_0)h_0^{-1} = b(h_0h_0^{-1}) = be = b.$$
-  We now show both inclusions:
-  - To prove $aH \subseteq bH$, let $x \in aH$. Then $x = ah$ for some $h \in H$. Hence $x = (bh_0)h = b(h_0h)$. By closure of $H$, $h_0h \in H$, so $x \in bH$.
-  - To prove $bH \subseteq aH$, let $y \in bH$. Then $y = bh$ for some $h \in H$. Hence $y = (ah_0^{-1})h = a(h_0^{-1}h)$. By closure of $H$, $h_0^{-1}h \in H$, so $y \in aH$.
-
-  Combining both inclusions yields $aH = bH$. $\square$
-
-**Claim 3 (Pairwise disjointness).** *For all $a, b \in G$, either $aH \cap bH = \emptyset$ or $aH = bH$. Consequently, any two distinct elements $C_1, C_2 \in \mathcal{L}$ satisfy $C_1 \cap C_2 = \emptyset$.*
-
-*Proof.* Suppose $aH \cap bH \neq \emptyset$, and choose $x \in aH \cap bH$. Then $x \in aH$ and $x \in bH$. Applying Claim 2 ($(2) \implies (1)$) to each membership gives $xH = aH$ and $xH = bH$. By symmetry and transitivity of set equality, $aH = bH$. Thus if $C_1, C_2 \in \mathcal{L}$ satisfy $C_1 \neq C_2$, we must have $C_1 \cap C_2 = \emptyset$. $\square$
-
-**Claim 4 (Equal cardinality of left cosets).** *For every $g \in G$, the set $gH$ is finite and $|gH| = |H|$.*
-
-*Proof.* Fix $g \in G$, and define a function $L_g : H \to gH$ by
-$$L_g(h) = gh \quad \text{for all } h \in H.$$
-- *Well-defined:* For every $h \in H$, $gh \in gH$ by definition of $gH$.
-- *Injective:* Suppose $h_1, h_2 \in H$ satisfy $L_g(h_1) = L_g(h_2)$, i.e., $gh_1 = gh_2$. Since $g^{-1} \in G$ and $h_1, h_2 \in H \subseteq G$, left-multiplying by $g^{-1}$ and using associativity, the inverse axiom, and the identity axiom yields
-  $$h_1 = eh_1 = (g^{-1}g)h_1 = g^{-1}(gh_1) = g^{-1}(gh_2) = (g^{-1}g)h_2 = eh_2 = h_2.$$
-- *Surjective:* Let $x \in gH$. By definition of $gH$, there exists $h \in H$ such that $x = gh = L_g(h)$.
-
-Therefore $L_g : H \to gH$ is a bijection. Since $H$ is finite, $gH$ is finite and $|gH| = |H|$. $\square$
-
-**Claim 5 (Counting and divisibility).** *The set $\mathcal{L}$ is finite and nonempty, and $|G| = |\mathcal{L}| \cdot |H|$. Therefore $|H|$ divides $|G|$.*
-
-*Proof.* Since $G$ is a group, $e \in G$, so $eH \in \mathcal{L}$; hence $\mathcal{L} \neq \emptyset$. Because $G$ is finite, its power set $\mathcal{P}(G)$ is finite, and since $\mathcal{L} \subseteq \mathcal{P}(G)$, the set $\mathcal{L}$ is finite.
-
-Set $k = |\mathcal{L}| \in \mathbb{Z}_{\ge 1}$, and enumerate the distinct elements of $\mathcal{L}$ without repetition as $C_1, C_2, \dots, C_k$. For each $i \in \{1, \dots, k\}$, since $C_i \in \mathcal{L}$, there exists $g_i \in G$ such that $C_i = g_iH$. Then:
-- By Claim 1, $G = \bigcup_{i=1}^k C_i$.
-- By Claim 3, $C_i \cap C_j = \emptyset$ for all $i \neq j$ in $\{1, \dots, k\}$.
-- By Claim 4, each $C_i = g_iH$ is finite with $|C_i| = |H|$.
-
-By finite additivity of cardinality over pairwise disjoint finite sets,
-$$|G| = \left|\bigcup_{i=1}^k C_i\right| = \sum_{i=1}^k |C_i| = \sum_{i=1}^k |H| = k|H|.$$
-Since $k \in \mathbb{Z}$ (with $k \ge 1$), $|H|$ divides $|G|$. $\square$
-
----
-
-### Edge-Case and Rigor Verification
-
-- **Empty $G$ or $H$:** Impossible, because the identity axiom requires $e \in G$ and the subgroup axiom requires $e \in H$, so $|G| \ge 1$ and $|H| \ge 1$.
-- **Trivial group $G = \{e\}$:** Necessarily $H = \{e\}$, $\mathcal{L} = \{\{e\}\}$, $k = 1$, and $|G| = 1 = 1 \cdot 1$.
-- **Trivial subgroup $H = \{e\}$:** For every $g \in G$, $gH = \{g\}$. By Claim 2, $g_1H = g_2H \iff g_2^{-1}g_1 = e \iff g_1 = g_2$. Thus $k = |G|$ and $|G| = |G| \cdot 1$.
-- **Improper subgroup $H = G$:** For every $g \in G$, $e^{-1}g = g \in G = H$, so by Claim 2, $gG = eG = G$. Thus $\mathcal{L} = \{G\}$, $k = 1$, and $|G| = 1 \cdot |G|$.
-- **Non-abelian groups:** Commutativity is never used. In Claim 2, $a = bh$ is solved by left-multiplying by $b^{-1}$, and $b = ah_0^{-1}$ is obtained by right-multiplying $a = bh_0$ by $h_0^{-1}$. In Claim 4, $gh_1 = gh_2$ is cancelled by left-multiplying by $g^{-1}$ (which lies in $G$; we do not assume $g^{-1} \in H$).
-- **No overcounting of cosets:** Summing over the *set* $\mathcal{L}$ (rather than over all $g \in G$) ensures each distinct coset is counted exactly once.
-- **No hidden division:** We establish $|G| = k|H|$ directly without dividing by $|H|$ or assuming the index formula.
-- **No circularity:** Every claim relies strictly on the stated group/subgroup axioms and elementary finite-set cardinality properties.
-- **Finiteness of $\mathcal{L}$ without choice:** Using $\mathcal{L} \subseteq \mathcal{P}(G)$ proves $\mathcal{L}$ is finite directly without choosing representatives from cosets (and enumerating the finite set $\mathcal{L}$ into $C_1, \dots, C_k$ gives $g_i$ for each $C_i$ by finite existential instantiation).
-
----
-
-### Notes on `prompts/solveLagrange.md`
-
-- The mathematical problem statement and required result are complete and unambiguous.
-- Two minor metadata/formatting issues appear in the file:
-  1. Under `#CRITIC AGENT`, the line ``completion_mode: critic_decides` `` contains a stray trailing backtick.
-  2. The file lists six participant roles (`Problem Interpreter`, `Solution Explorer`, `Proof Developer`, `Edge-Case Reviewer`, `Proof Writer`, `Critic`) and cycle settings (`#INITIAL CYCLES: 1`, `maximum cycles: 4`), without pre-assigning which participant role this invocation occupies. The contribution above supplies the complete problem formulation, strategy, rigorous proof, and edge-case verification directly.
-
-Moderator:
-Cycle 1 has completed with a full proof of Lagrange's theorem, edge-case verification, and notes on the prompt file. Would you like to finish and switch to chat, or continue the collaboration (and if so, how many additional cycles would you like to run)?
+When `critic_decides` is configured cleanly, the designated critic runs last in
+each cycle and stops the collaboration automatically upon returning `solved` or
+`blocked` (or when `maximum cycles` is reached, still running the optional
+Capstone agent and reporting the stop reason in the status bar).
