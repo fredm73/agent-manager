@@ -28,29 +28,33 @@ app.
 
 ## Installation
 
-1. Install Python 3 with Tkinter available. On systems where the command is
-   `python3`, use that command instead of `python` below.
+1. Install Python 3 (3.10 or newer) with Tkinter available. On Windows, ensure
+   Tcl/Tk and the `py` launcher or `Add python.exe to PATH` are selected in the
+   installer. On macOS or Linux systems where the command is `python3`, use that
+   command instead of `python` below.
 2. *(Optional, for speech/audio features)* Install FFmpeg for your operating
    system and architecture. The executable is not distributed in this repository.
    Download FFmpeg from [ffmpeg.org](https://www.ffmpeg.org/) and make it
    available on your `PATH` (`ffmpeg.exe` on Windows; `ffmpeg` on macOS and
    Linux).
-3. Create a virtual environment named `venv` (matching `runApp.bat` and
-   `makeEnv.bat`) and install the Python packages:
+3. Create a virtual environment named `venv` in the repository root and install
+   the Python packages:
 
-   ```text
-   python -m venv venv
+   On Windows, double-click `windowsBatFiles\makeEnvFromRequirements.bat` in
+   File Explorer, or run it from a terminal in the repository root:
+
+   ```bat
+   windowsBatFiles\makeEnvFromRequirements.bat
    ```
 
-   On Windows:
-
-   ```text
-   venv\Scripts\python -m pip install -r requirements.txt
-   ```
+   *(If you prefer to create the Windows environment manually instead of using
+   the batch file, run `python -m venv venv` followed by
+   `venv\Scripts\python -m pip install -r requirements.txt`.)*
 
    On macOS or Linux:
 
    ```text
+   python -m venv venv
    venv/bin/python -m pip install -r requirements.txt
    ```
 
@@ -70,7 +74,8 @@ repository root with the virtual environment active, start the application:
 python -m src.projectMain
 ```
 
-On Windows, you can also run `runApp.bat`.
+On Windows, you can also double-click `windowsBatFiles\runApp.bat` in File
+Explorer, or run `windowsBatFiles\runApp.bat` from a terminal.
 
 Preferences (font size, provider/model, and persisted speech settings) are read
 from and saved to `src/app_settings.json` automatically when you leave the
